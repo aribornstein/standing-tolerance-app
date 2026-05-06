@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <title>Stand Strong Tracker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Stand Strong">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div>
+        <p class="eyebrow">Standing tolerance</p>
+        <h1>Stand Strong</h1>
+      </div>
+      <button id="settingsBtn" class="icon-btn" aria-label="Open settings">⚙️</button>
+    </header>
+
+    <section class="card hero">
+      <div class="target-row">
+        <div>
+          <p class="label">Today’s target</p>
+          <h2 id="targetText">05:00</h2>
+        </div>
+        <div class="streak">
+          <span id="streakDays">0</span>
+          <small>day streak</small>
+        </div>
+      </div>
+
+      <div class="timer-wrap" aria-live="polite">
+        <div class="ring" id="ring">
+          <div>
+            <div id="timerDisplay" class="timer">00:00</div>
+            <div id="timerStatus" class="timer-status">Ready</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="startPauseBtn" class="primary">Start</button>
+        <button id="finishBtn" class="secondary" disabled>Finish</button>
+      </div>
+
+      <button id="needSitBtn" class="danger-link" disabled>I need to sit or lean</button>
+
+      <p class="safety">
+        Keep knees soft, breathe normally, and use tiny weight shifts. For discomfort, stop at your limit and log it; the goal is adaptation, not forcing.
+      </p>
+
+      <div id="missedDayAdvice" class="advice" hidden></div>
+    </section>
+
+    <section class="card">
+      <h3>How did it feel?</h3>
+      <div class="quick-tags" id="tags">
+        <button data-tag="easy">Easy</button>
+        <button data-tag="okay">Okay</button>
+        <button data-tag="hard">Hard</button>
+        <button data-tag="dizzy">Dizzy/lightheaded</button>
+        <button data-tag="pain">Pain</button>
+      </div>
+      <textarea id="notes" placeholder="Optional notes: shoes, time of day, surface, food, hydration..."></textarea>
+    </section>
+
+    <section class="card plan">
+      <div class="section-head">
+        <h3>Adaptive plan</h3>
+        <button id="recalcBtn" class="tiny">Recalculate</button>
+      </div>
+      <p id="planSummary"></p>
+      <div id="planList" class="plan-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h3>Progress</h3>
+        <button id="exportBtn" class="tiny">Export</button>
+      </div>
+      <div class="stats">
+        <div><strong id="bestStat">00:00</strong><span>Best</span></div>
+        <div><strong id="avgStat">00:00</strong><span>7-day avg</span></div>
+        <div><strong id="sessionsStat">0</strong><span>Sessions</span></div>
+      </div>
+      <div id="history" class="history"></div>
+    </section>
+  </main>
+
+  <dialog id="settingsDialog">
+    <form method="dialog" class="dialog-card">
+      <h3>Settings</h3>
+      <label>
+        Current comfortable standing time
+        <input id="baselineInput" type="number" min="1" max="60" step="1" />
+        <span>minutes</span>
+      </label>
+      <label>
+        Goal
+        <input id="goalInput" type="number" min="5" max="120" step="5" />
+        <span>minutes</span>
+      </label>
+      <label>
+        Plan speed
+        <select id="speedInput">
+          <option value="compressed21">21-day compressed</option>
+          <option value="gentle">Gentle custom</option>
+          <option value="steady">Steady custom</option>
+          <option value="fast">Fast custom</option>
+        </select>
+      </label>
+      <label class="check">
+        <input id="soundInput" type="checkbox" />
+        Sound/vibration cues
+      </label>
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary">Cancel</button>
+        <button id="saveSettingsBtn" value="default" class="primary">Save</button>
+      </div>
+      <p class="fineprint">This tracker is for discomfort/fatigue-based standing tolerance. Log discomfort honestly and repeat or reduce targets when needed.</p>
+    </form>
+  </dialog>
+
+  <dialog id="finishDialog">
+    <form method="dialog" class="dialog-card">
+      <h3>Save session?</h3>
+      <p id="finishSummary"></p>
+      <label>
+        Outcome
+        <select id="outcomeInput">
+          <option value="completed">Completed target</option>
+          <option value="stopped">Stopped early</option>
+          <option value="sat">Sat/leaned</option>
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary">Discard</button>
+        <button id="saveSessionBtn" value="default" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
