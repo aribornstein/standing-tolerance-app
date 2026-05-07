@@ -6,12 +6,18 @@ A static mobile-first web app for improving standing tolerance from a 5-minute s
 
 - 21-day compressed plan from 5 minutes to 60 minutes
 - Timer with progress ring
+- Screen wake lock during active sessions when supported by the browser
 - “I need to sit or lean” button
+- Selectable plan rows for repeating or backing up to a different session day
 - Session history stored locally in your browser
 - Tags for easy / okay / hard / dizzy / pain
 - Notes field
 - JSON export
 - Offline/PWA support
+
+## iOS screen sleep behavior
+
+The app requests the browser Screen Wake Lock API while a session timer is actively running and releases it when the session is paused, finished, or saved. On iOS this works only in supported Safari/PWA contexts and may require the app to stay visible in the foreground.
 
 ## 21-day plan
 
@@ -42,6 +48,7 @@ Day 21: 60 min
 - If it feels okay: move forward.
 - If you finish but discomfort is high: repeat the same target.
 - If you sit or lean early: next session should be 70–80% of what you completed, then rebuild.
+- If you mark a session as did not complete or sat/leaned early, the app logs it but keeps you on the same session day.
 - Use small movements: soft knees, weight shifts, foot repositioning, glute squeezes, and occasional calf raises.
 
 

@@ -29,6 +29,7 @@
         <div>
           <p class="label">Today’s target</p>
           <h2 id="targetText">05:00</h2>
+          <p id="sessionText" class="session-text">Session 1 of 21</p>
         </div>
         <div class="streak">
           <span id="streakDays">0</span>
@@ -41,6 +42,10 @@
           <div>
             <div id="timerDisplay" class="timer">00:00</div>
             <div id="timerStatus" class="timer-status">Ready</div>
+            <div id="wakeLockStatus" class="wake-status muted" aria-label="Screen awake during sessions" title="Screen awake during sessions">
+              <span class="wake-dot" aria-hidden="true"></span>
+              <span class="wake-text">Awake</span>
+            </div>
           </div>
         </div>
       </div>
@@ -53,10 +58,19 @@
       <button id="needSitBtn" class="danger-link" disabled>I need to sit or lean</button>
 
       <p class="safety">
-        Keep knees soft, breathe normally, and use tiny weight shifts. For discomfort, stop at your limit and log it; the goal is adaptation, not forcing.
+        Stop at your limit and log it; the goal is adaptation, not forcing.
       </p>
 
       <div id="missedDayAdvice" class="advice" hidden></div>
+    </section>
+
+    <section class="card plan">
+      <div class="section-head">
+        <h3>Adaptive plan</h3>
+        <button id="recalcBtn" class="tiny">Recalculate</button>
+      </div>
+      <p id="planSummary" class="compact-summary"></p>
+      <div id="planList" class="plan-list"></div>
     </section>
 
     <section class="card">
@@ -69,15 +83,6 @@
         <button data-tag="pain">Pain</button>
       </div>
       <textarea id="notes" placeholder="Optional notes: shoes, time of day, surface, food, hydration..."></textarea>
-    </section>
-
-    <section class="card plan">
-      <div class="section-head">
-        <h3>Adaptive plan</h3>
-        <button id="recalcBtn" class="tiny">Recalculate</button>
-      </div>
-      <p id="planSummary"></p>
-      <div id="planList" class="plan-list"></div>
     </section>
 
     <section class="card">
@@ -120,6 +125,10 @@
         <input id="soundInput" type="checkbox" />
         Sound/vibration cues
       </label>
+      <label class="check">
+        <input id="keepAwakeInput" type="checkbox" />
+        Keep screen awake during active sessions
+      </label>
       <div class="dialog-actions">
         <button value="cancel" class="secondary">Cancel</button>
         <button id="saveSettingsBtn" value="default" class="primary">Save</button>
@@ -136,8 +145,8 @@
         Outcome
         <select id="outcomeInput">
           <option value="completed">Completed target</option>
-          <option value="stopped">Stopped early</option>
-          <option value="sat">Sat/leaned</option>
+          <option value="stopped">Did not complete</option>
+          <option value="sat">Sat/leaned early</option>
         </select>
       </label>
       <div class="dialog-actions">

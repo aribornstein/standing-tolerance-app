@@ -5,11 +5,20 @@ const DEFAULTS = {
   goalMin: 60,
   speed: "compressed21",
   sound: true,
+  keepAwake: true,
+  currentDay: 1,
   createdAt: new Date().toISOString()
 };
 
-let settings = load("standSettings", DEFAULTS);
+const MAX_PLAN_DAYS = 21;
+
 let sessions = load("standSessions", []);
+const storedSettings = load("standSettings", {});
+let settings = { ...DEFAULTS, ...storedSettings };
+if (!Object.prototype.hasOwnProperty.call(storedSettings, "currentDay")) {
+  settings.currentDay = nextPlanDayFromHistory();
+}
+settings.currentDay = clampPlanDay(settings.currentDay);
 let selectedTags = new Set();
 
 let timer = {
@@ -17,6 +26,12 @@ let timer = {
   startTs: null,
   elapsedMs: 0,
   interval: null
+};
+
+let wakeLock = {
+  sentinel: null,
+  supported: "wakeLock" in navigator,
+  lastError: ""
 };
 
 function load(key, fallback) {
@@ -45,6 +60,25 @@ function todayKey(d = new Date()) {
 }
 function minutesFromMs(ms) {
   return Math.round((ms / 60000) * 10) / 10;
+}
+function clampPlanDay(day) {
+  return Math.min(MAX_PLAN_DAYS, Math.max(1, Number(day) || 1));
+}
+
+function completedTarget(session) {
+  return session.outcome === "completed" || Number(session.durationMin) >= Number(session.targetMin);
+}
+
+function nextPlanDayFromHistory() {
+  const completed = sessions.filter(completedTarget);
+  const completedWithPlanDay = completed.filter(session => Number(session.planDay));
+  if (completedWithPlanDay.length) {
+    const latestCompletedDay = Math.max(...completedWithPlanDay.map(session => Number(session.planDay)));
+    return clampPlanDay(latestCompletedDay + 1);
+  }
+
+  const completedDates = new Set(completed.map(session => session.dateKey));
+  return clampPlanDay(completedDates.size + 1);
 }
 
 const COMPRESSED_21_DAY_PLAN = [
@@ -98,8 +132,7 @@ function buildPlan(days = 21) {
 
 
 function currentPlanDay() {
-  const completedDays = new Set(sessions.map(s => s.dateKey));
-  return Math.min(completedDays.size + 1, 21);
+  return clampPlanDay(settings.currentDay);
 }
 
 function targetForToday() {
@@ -115,7 +148,7 @@ function daysBetween(dateKeyA, dateKeyB) {
 }
 
 function lastCompletedSession() {
-  return sessions[0] || null;
+  return sessions.find(completedTarget) || null;
 }
 
 function missedDayRecommendation() {
@@ -173,6 +206,7 @@ function activeTargetForToday() {
 function updateUI() {
   const target = activeTargetForToday();
   $("targetText").textContent = formatMin(target);
+  $("sessionText").textContent = `Session ${currentPlanDay()} of ${MAX_PLAN_DAYS}`;
   const advice = missedDayRecommendation();
   const adviceBox = $("missedDayAdvice");
   if (adviceBox) {
@@ -181,8 +215,9 @@ function updateUI() {
   }
   $("timerDisplay").textContent = formatMs(currentElapsed());
   $("timerStatus").textContent = timer.running ? "Standing" : timer.elapsedMs ? "Paused" : "Ready";
+  updateWakeLockStatus();
   $("startPauseBtn").textContent = timer.running ? "Pause" : (timer.elapsedMs ? "Resume" : "Start");
-  $("finishBtn").disabled = !timer.elapsedMs;
+  $("finishBtn").disabled = !timer.running && !timer.elapsedMs;
   $("needSitBtn").disabled = !timer.elapsedMs && !timer.running;
 
   const progress = Math.min(1, currentElapsed() / (target * 60000));
@@ -203,10 +238,12 @@ function startPause() {
     timer.elapsedMs = currentElapsed();
     timer.running = false;
     clearInterval(timer.interval);
+    releaseWakeLock();
   } else {
     timer.running = true;
     timer.startTs = Date.now();
     timer.interval = setInterval(tick, 250);
+    requestWakeLock();
     cue();
   }
   updateUI();
@@ -221,6 +258,7 @@ function tick() {
     timer.elapsedMs = elapsed;
     timer.running = false;
     clearInterval(timer.interval);
+    releaseWakeLock();
     $("timerStatus").textContent = "Target reached";
     cue(true);
     openFinish("completed");
@@ -243,6 +281,63 @@ function cue(long = false) {
   } catch {}
 }
 
+async function requestWakeLock() {
+  if (!settings.keepAwake || !wakeLock.supported || document.visibilityState !== "visible") {
+    updateWakeLockStatus();
+    return;
+  }
+
+  try {
+    wakeLock.sentinel = await navigator.wakeLock.request("screen");
+    wakeLock.lastError = "";
+    wakeLock.sentinel.addEventListener("release", () => {
+      wakeLock.sentinel = null;
+      updateWakeLockStatus();
+    });
+  } catch (error) {
+    wakeLock.sentinel = null;
+    wakeLock.lastError = error?.name || "unavailable";
+  }
+  updateWakeLockStatus();
+}
+
+function releaseWakeLock() {
+  if (!wakeLock.sentinel) {
+    updateWakeLockStatus();
+    return;
+  }
+
+  wakeLock.sentinel.release().catch(() => {}).finally(() => {
+    wakeLock.sentinel = null;
+    updateWakeLockStatus();
+  });
+}
+
+function updateWakeLockStatus() {
+  const status = $("wakeLockStatus");
+  if (!status) return;
+
+  const text = status.querySelector(".wake-text");
+  const setStatus = (label, state, shortText) => {
+    status.className = `wake-status ${state}`;
+    status.setAttribute("aria-label", label);
+    status.title = label;
+    if (text) text.textContent = shortText;
+  };
+
+  if (!settings.keepAwake) {
+    setStatus("Screen awake is off", "muted", "Off");
+  } else if (timer.running && wakeLock.sentinel) {
+    setStatus("Screen awake is on", "active", "Awake");
+  } else if (timer.running && wakeLock.supported) {
+    setStatus("Requesting screen wake lock", "pending", "Awake");
+  } else if (timer.running) {
+    setStatus("Screen wake lock is not supported here", "warning", "No lock");
+  } else {
+    setStatus("Screen awake during sessions", "muted", "Awake");
+  }
+}
+
 function openFinish(defaultOutcome = "stopped") {
   if (timer.running) startPause();
   $("finishSummary").textContent = `Time: ${formatMs(currentElapsed())} / target ${formatMin(activeTargetForToday())}`;
@@ -254,19 +349,29 @@ function saveSession() {
   const elapsed = currentElapsed();
   if (!elapsed) return;
   const now = new Date();
+  const planDay = currentPlanDay();
+  const targetMin = activeTargetForToday();
+  const outcome = $("outcomeInput").value;
   const session = {
     id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
     startedAt: now.toISOString(),
     dateKey: todayKey(now),
+    planDay,
     durationMin: minutesFromMs(elapsed),
-    targetMin: activeTargetForToday(),
-    outcome: $("outcomeInput").value,
+    targetMin,
+    outcome,
     tags: Array.from(selectedTags),
     notes: $("notes").value.trim()
   };
   sessions.unshift(session);
   sessions = sessions.slice(0, 300);
   save("standSessions", sessions);
+  if (completedTarget(session)) {
+    settings.currentDay = clampPlanDay(planDay + 1);
+  } else {
+    settings.currentDay = planDay;
+  }
+  save("standSettings", settings);
   resetTimer();
   $("notes").value = "";
   selectedTags.clear();
@@ -276,22 +381,21 @@ function saveSession() {
 
 function resetTimer() {
   clearInterval(timer.interval);
+  releaseWakeLock();
   timer = { running: false, startTs: null, elapsedMs: 0, interval: null };
 }
 
 function renderPlan() {
   const plan = buildPlan(21);
   const dayNow = currentPlanDay();
-  const goal = Number(settings.goalMin) || 60;
-  const reach = buildPlan(60).find(p => p.targetMin >= goal)?.day || "60+";
-  $("planSummary").textContent = `Compressed 21-session plan: start at ${settings.baselineMin} minutes and aim for ${goal} minutes by session ${reach}. Missed days shift the plan forward. The app adjusts today’s target after gaps: continue after 1 missed day, repeat after 2, drop to 70–80% after 3–5, or 50–60% after a week.`;
+  $("planSummary").textContent = `Tap a session to set today’s target. Completed sessions advance; incomplete sessions repeat.`;
 
   $("planList").innerHTML = plan.map(p => `
-    <div class="plan-day ${p.day === dayNow ? "today" : ""}">
-      <small>Day ${p.day}</small>
+    <button class="plan-day ${p.day === dayNow ? "selected" : ""}" type="button" data-day="${p.day}" aria-current="${p.day === dayNow ? "step" : "false"}" ${timer.running ? "disabled" : ""}>
+      <small>${p.day}</small>
       <span>${p.easy ? "Easier consolidation" : "Standing practice"}</span>
       <strong>${formatMin(p.targetMin)}</strong>
-    </div>
+    </button>
   `).join("");
 }
 
@@ -324,7 +428,7 @@ function renderHistory() {
   }
   $("history").innerHTML = sessions.slice(0, 12).map(s => `
     <div class="history-item">
-      <strong>${formatMin(s.durationMin)} <small>/ ${formatMin(s.targetMin)}</small></strong>
+      <strong>${s.planDay ? `Day ${s.planDay} · ` : ""}${formatMin(s.durationMin)} <small>/ ${formatMin(s.targetMin)}</small></strong>
       <span class="badge ${s.outcome}">${labelOutcome(s.outcome)}</span>
       <small>${new Date(s.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
       <small>${[...(s.tags || []), s.notes].filter(Boolean).join(" · ")}</small>
@@ -356,6 +460,14 @@ function updateSettingsFields() {
   $("goalInput").value = settings.goalMin;
   $("speedInput").value = settings.speed;
   $("soundInput").checked = settings.sound;
+  $("keepAwakeInput").checked = settings.keepAwake !== false;
+}
+
+function setPlanDay(day) {
+  if (timer.running) return;
+  settings.currentDay = clampPlanDay(day);
+  save("standSettings", settings);
+  updateUI();
 }
 
 function exportData() {
@@ -383,11 +495,19 @@ $("saveSettingsBtn").addEventListener("click", () => {
   settings.goalMin = Number($("goalInput").value) || 60;
   settings.speed = $("speedInput").value;
   settings.sound = $("soundInput").checked;
+  settings.keepAwake = $("keepAwakeInput").checked;
   save("standSettings", settings);
+  if (timer.running && settings.keepAwake) requestWakeLock();
+  if (!settings.keepAwake) releaseWakeLock();
   updateUI();
 });
 $("recalcBtn").addEventListener("click", recalcFromHistory);
 $("exportBtn").addEventListener("click", exportData);
+$("planList").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-day]");
+  if (!btn) return;
+  setPlanDay(btn.dataset.day);
+});
 $("tags").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-tag]");
   if (!btn) return;
@@ -404,5 +524,9 @@ $("tags").addEventListener("click", (e) => {
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && timer.running) requestWakeLock();
+});
 
 updateUI();
